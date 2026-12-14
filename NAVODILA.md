@@ -35,3 +35,8 @@ Kdor pozna naslov strani, lahko vidi in spreminja podatke. Za družino je to v r
 - Kazni: zamuda −25 % XP, neopravljeno 24 h po roku −50 % XP opravila.
 - Pomotoma odkljukano opravilo vrneš z "↩ Razveljavi".
 - Vid ureja opravila, točke, roke in kazni v aplikaciji: Nagrade > ⚙️ Nastavitve opravil in točk.
+
+## Kosilo in trgovina (v7)
+- Zavihek **Kosilo**: vsak označi dneve, ko je kosilo doma (🍽️ Jem doma / ✕ Ne bom, ali "Jem vse dni"). Kuhar pritisne **Kuham jaz** in napiše, kaj bo skuhal. Vidi se, koliko jih je.
+- V **Nakupih** gumb **🏃 Nekdo naj gre v trgovino** doda vsem opravilo "Pojdi v trgovino" s seznamom. Kdor gre, pritisne "Grem jaz", po nakupu "Kupljeno ✔" (dobi XP, seznam se odkljuka).
+- Nove stvari so v isti tabeli `items`, obstoječi podatki ostanejo, SQL ni treba spreminjati.
