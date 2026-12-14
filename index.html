@@ -38,7 +38,7 @@ button:disabled{opacity:.5}
 input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:4px 0 10px}
 label{font-size:14px;color:var(--mute)}
 nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:9}
-nav button{flex:1;background:none;color:var(--mute);padding:6px 0;font-size:11px;font-weight:600;position:relative}
+nav button{flex:1;min-width:0;background:none;color:var(--mute);padding:6px 0;font-size:10px;font-weight:600;position:relative}
 nav button b{display:block;font-size:22px}
 nav button.on{color:var(--pri)}
 .badge{position:absolute;top:2px;right:calc(50% - 22px);background:var(--bad);color:#fff;border-radius:9px;font-size:11px;padding:0 5px}
@@ -62,7 +62,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </head>
 <body>
 <div id="app"></div>
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

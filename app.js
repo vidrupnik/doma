@@ -36,7 +36,7 @@ function loadSettings() {
   MISSED = st && st.data.missed != null ? st.data.missed : 0.5;
 }
 const ANCHOR = new Date(2026, 10, 23); // ponedeljek, začetek rotacije
-const CATS = ['Dovoz', 'Hiša', 'Vrt', 'Avto', 'Drugo'];
+const CATS = ['Dovoz', 'Hiša', 'Vrt', 'Avto', 'Trgovina', 'Drugo'];
 
 // ---------- Pomožne ----------
 const $ = (s) => document.querySelector(s);
@@ -269,15 +269,15 @@ function render() {
   }
   const s = stats()[me];
   const lv = level(s.xp), pct = ((s.xp - lvlXp(lv)) / (lvlXp(lv + 1) - lvlXp(lv))) * 100;
-  const nRate = toRate().length;
-  const views = { nastavitve: viewSettings, moje: viewMine, plan: viewPlan, ocene: viewRate, projekti: viewProjects, nakupi: viewShop, nagrade: viewRewards };
+  const nRate = toRate().length, nRun = shopRuns().length;
+  const views = { nastavitve: viewSettings, moje: viewMine, plan: viewPlan, ocene: viewRate, projekti: viewProjects, nakupi: viewShop, kosilo: viewLunch, nagrade: viewRewards };
   app.innerHTML = `
   <header><div style="font-size:34px">${member(me).ico}</div>
     <div class="who"><h1>${esc(me)}</h1><small>${s.xp} XP · še ${lvlXp(lv + 1) - s.xp} do nivoja ${lv + 1}</small><div class="bar"><i style="width:${pct}%"></i></div></div>
     <span class="lvl">Nv. ${lv}</span></header>
   <main>${views[tab]()}</main>
-  <nav>${[['moje', '✅', 'Opravila'], ['plan', '📅', 'Plan'], ['ocene', '⭐', 'Ocene'], ['projekti', '🏗️', 'Projekti'], ['nakupi', '🛒', 'Nakupi'], ['nagrade', '🏆', 'Nagrade']]
-    .map(([k, i, l]) => `<button data-act="tab" data-v="${k}" class="${tab === k ? 'on' : ''}"><b>${i}</b>${l}${k === 'ocene' && nRate ? `<span class="badge">${nRate}</span>` : ''}</button>`).join('')}</nav>`;
+  <nav>${[['moje', '✅', 'Opravila'], ['plan', '📅', 'Plan'], ['ocene', '⭐', 'Ocene'], ['projekti', '🏗️', 'Projekti'], ['kosilo', '🍲', 'Kosilo'], ['nakupi', '🛒', 'Nakupi'], ['nagrade', '🏆', 'Nagrade']]
+    .map(([k, i, l]) => `<button data-act="tab" data-v="${k}" class="${tab === k ? 'on' : ''}"><b>${i}</b>${l}${k === 'ocene' && nRate ? `<span class="badge">${nRate}</span>` : ''}${k === 'nakupi' && nRun ? '<span class="badge">!</span>' : ''}</button>`).join('')}</nav>`;
 }
 
 function taskCard(t, mine) {
@@ -305,12 +305,17 @@ function viewMine() {
   const start = startDay();
   const overdue = all.filter((t) => t.who === me && !Store.get(t.id) && t.due < Date.now() && !isCurrent(t) && t.day >= start);
   const mine = all.filter((t) => t.who === me && isCurrent(t));
-  const myProj = Store.list('project').filter((p) => p.data.owner === me && !Store.get('p:' + p.id)).map(projectTask);
+  const myProj = Store.list('project').filter((p) => p.data.owner === me && !p.data.shopRun && !Store.get('p:' + p.id)).map(projectTask);
   const tomorrow = all.filter((t) => t.who === me && t.daily && t.day === today + 1);
   const others = all.filter((t) => t.who !== me && isCurrent(t) && t.day >= start).sort((a, b) => a.due - b.due);
   const free = chores(today, today + 7).filter((t) => !t.who && t.day >= start).length;
   const doneCnt = mine.filter((t) => Store.get(t.id)).length;
+  const lm = lunchMenu(today), lEat = MEMBERS.filter((m) => lunchState(today, m.name) === true).length, myL = lunchState(today, me);
+  const runs = shopRuns();
   return `
+    ${runs.map((p) => shopRunCard(p)).join('')}
+    <div class="card row" data-act="tab" data-v="kosilo" style="cursor:pointer"><div class="ico">🍲</div><div class="grow"><div class="t">Kosilo danes${lm.menu ? ': ' + esc(lm.menu) : ''}</div>
+      <div class="s">${lm.cook ? member(lm.cook).ico + ' kuha ' + esc(lm.cook) : 'kuhar še ni znan'} · jedo ${lEat} · ${myL === true ? 'ti ješ doma ✔' : myL === false ? 'ti ne ješ doma' : '<b>prijavi se</b>'}</div></div><b>›</b></div>
     ${free ? `<div class="card row" data-act="tab" data-v="plan" style="cursor:pointer"><div class="ico">📅</div><div class="grow"><div class="t">${free} prostih opravil</div><div class="s">Izberi si, kaj boš delal in kdaj imaš Zuma</div></div><b>›</b></div>` : ''}
     ${overdue.length ? `<h2 class="late">Zamujeno</h2>${overdue.map((t) => taskCard(t, true)).join('')}` : ''}
     <h2>Moje danes in ta teden · ${doneCnt}/${mine.length}</h2>
@@ -373,7 +378,7 @@ function viewRate() {
 
 function viewProjects() {
   const ps = Store.list('project').sort((a, b) => (a.data.due || '9') > (b.data.due || '9') ? 1 : -1);
-  const open = ps.filter((p) => !Store.get('p:' + p.id)), done = ps.filter((p) => Store.get('p:' + p.id));
+  const open = ps.filter((p) => !Store.get('p:' + p.id) && !p.data.shopRun), done = ps.filter((p) => Store.get('p:' + p.id));
   const byCat = {};
   open.forEach((p) => (byCat[p.data.cat] = byCat[p.data.cat] || []).push(p));
   const card = (p) => {
@@ -396,13 +401,54 @@ function viewProjects() {
 function viewShop() {
   const all = Store.list('shop');
   const list = all.filter((i) => (shopFilter === 'manjka' ? !i.data.bought : i.data.bought)).sort((a, b) => (b.data.at || 0) - (a.data.at || 0));
-  return `<h2>Nakupi</h2><div class="seg"><button data-act="shopf" data-v="manjka" class="${shopFilter === 'manjka' ? '' : 'sec'}">Manjka (${all.filter((i) => !i.data.bought).length})</button>
+  const runs = shopRuns(), missing = all.filter((i) => !i.data.bought).length;
+  return `${runs.length ? runs.map((p) => shopRunCard(p)).join('') : `<button data-act="shoprun" style="width:100%;margin-top:14px">🏃 Nekdo naj gre v trgovino${missing ? ` (${missing} ${missing === 1 ? 'stvar' : 'stvari'})` : ''}</button>`}
+    <h2>Nakupi</h2><div class="seg"><button data-act="shopf" data-v="manjka" class="${shopFilter === 'manjka' ? '' : 'sec'}">Manjka (${all.filter((i) => !i.data.bought).length})</button>
     <button data-act="shopf" data-v="kupljeno" class="${shopFilter === 'kupljeno' ? '' : 'sec'}">Kupljeno</button></div>
     ${list.map((i) => `<div class="card row ${i.data.bought ? 'mut' : ''}">${i.data.photo ? `<img class="ph" src="${i.data.photo}" alt="" data-act="zoom" data-v="${i.id}">` : '<div class="ico">🛍️</div>'}
       <div class="grow"><div class="t">${esc(i.data.name)}</div><div class="s">${esc(i.data.by)}${i.data.bought ? ' · kupil/a ' + esc(i.data.boughtBy) : ''}</div>
       ${i.data.link ? `<a class="s" href="${esc(i.data.link)}" target="_blank" rel="noopener">🔗 Odpri trgovino</a>` : ''}</div>
       ${i.data.bought ? `<button class="ghost" data-act="delshop" data-v="${i.id}">🗑</button>` : `<button data-act="bought" data-v="${i.id}">Kupljeno</button>`}</div>`).join('') || '<div class="card s">Seznam je prazen.</div>'}
     <button class="fab" data-act="newshop">+</button>`;
+}
+
+// ---------- Kosilo ----------
+// Vsak sam označi, katere dni je kosilo doma (ls:<dan>:<ime>), kuhar in jedilnik sta v lm:<dan>.
+// Ločene vrstice na osebo, da si prijave različnih ljudi ne prepisujejo.
+function lunchState(d, who) { const x = Store.get('ls:' + d + ':' + who); return x ? x.data.eat : null; }
+function lunchMenu(d) { const x = Store.get('lm:' + d); return x ? x.data : {}; }
+let lunchWeek = 0;
+function viewLunch() {
+  const today = dayIdx(new Date()), w = weekIdx(new Date()) + lunchWeek;
+  const days = [0, 1, 2, 3, 4, 5, 6].map((k) => w * 7 + k).filter((d) => d >= today);
+  const myMissing = days.filter((d) => lunchState(d, me) == null).length;
+  return `<div class="seg" style="margin-top:14px"><button data-act="lweek" data-v="0" class="${lunchWeek === 0 ? '' : 'sec'}">Ta teden</button><button data-act="lweek" data-v="1" class="${lunchWeek === 1 ? '' : 'sec'}">Naslednji teden</button></div>
+    ${myMissing ? `<div class="card row"><div class="grow s">Še ${myMissing} ${myMissing === 1 ? 'dan' : 'dni'} nisi označil/a.</div><button class="sec" data-act="lunchAll" data-v="${w}" style="padding:6px 10px">Jem vse dni</button></div>` : ''}
+    ${days.map((d) => {
+      const dt = fromDayIdx(d), m = lunchMenu(d), st = lunchState(d, me);
+      const eaters = MEMBERS.filter((x) => lunchState(d, x.name) === true);
+      return `<div class="card"><div class="row" style="gap:8px"><div class="grow"><div class="t">${DNI[dt.getDay()]} ${dt.getDate()}. ${dt.getMonth() + 1}.${d === today ? ' · danes' : ''}</div>
+        <div class="s">${m.cook ? member(m.cook).ico + ' kuha <b>' + esc(m.cook) + '</b>' : 'kuhar še ni znan'}${m.menu ? ' · ' + esc(m.menu) : ''}</div></div>
+        ${m.cook ? (m.cook === me ? `<button class="ghost" data-act="menu" data-v="${d}">✏️</button>` : '') : `<button class="sec" data-act="cook" data-v="${d}" style="padding:6px 10px">👩‍🍳 Kuham jaz</button>`}</div>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${MEMBERS.map((x) => { const v = lunchState(d, x.name); return `<span class="pill" style="${v === false ? 'opacity:.45;text-decoration:line-through' : v == null ? 'background:none;border:1px dashed var(--line);color:var(--mute)' : ''}">${x.ico} ${esc(x.name)}${v == null ? ' ?' : ''}</span>`; }).join('')}
+          <span class="s" style="margin-left:auto">jedo ${eaters.length}</span></div>
+        <div class="row" style="gap:6px;margin-top:8px"><button data-act="eat" data-v="${d}:1" class="grow ${st === true ? '' : 'sec'}" style="padding:8px">🍽️ Jem doma</button><button data-act="eat" data-v="${d}:0" class="grow ${st === false ? '' : 'sec'}" style="padding:8px">✕ Ne bom</button></div>
+        ${m.cook && m.cook !== me ? `<div style="text-align:right"><button class="ghost" data-act="menu" data-v="${d}">Uredi kuharja / jedilnik</button></div>` : ''}</div>`;
+    }).join('')}
+    <p class="s">Prijava pomaga kuharju vedeti, za koliko ljudi kuha. Kuhar lahko napiše, kaj bo skuhal, in s 🏃 gumbom v Nakupih pošlje nekoga v trgovino.</p>`;
+}
+
+// ---------- Trgovina ----------
+// "Pojdi v trgovino" je projekt v kategoriji Trgovina: točke, ocene in "Opravljeno" delujejo kot pri projektih.
+function shopRuns() { return Store.list('project').filter((p) => p.data.cat === 'Trgovina' && p.data.shopRun && !Store.get('p:' + p.id)); }
+function shopRunCard(p) {
+  const t = projectTask(p), mine = p.data.owner === me;
+  const items = Store.list('shop').filter((i) => !i.data.bought).map((i) => esc(i.data.name));
+  return `<div class="card" style="border-color:var(--warn)"><div class="row"><div class="ico">🏃</div><div class="grow"><div class="t">${esc(p.data.title)}</div>
+    <div class="s">${p.data.owner ? member(p.data.owner).ico + ' gre ' + esc(p.data.owner) : '<b class="late">še nihče</b>'} · prosil/a ${esc(p.data.createdBy)} · ${t.def.xp} XP</div>
+    ${p.data.desc ? `<div class="s">"${esc(p.data.desc)}"</div>` : ''}${items.length ? `<div class="s">🛒 ${items.join(', ')}</div>` : ''}</div></div>
+    <div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px">${!p.data.owner ? `<button data-act="take" data-v="${p.id}">Grem jaz</button>` : mine ? `<button class="ghost" data-act="untake" data-v="${p.id}">Odstopim</button><button data-act="complete" data-v="p:${p.id}">Kupljeno ✔</button>` : ''}
+    ${p.data.createdBy === me && !mine ? `<button class="ghost" data-act="delproj" data-v="${p.id}">Prekliči</button>` : ''}</div></div>`;
 }
 
 let draft = null;
@@ -465,7 +511,7 @@ function viewRewards() {
     <h2>Pravila točk</h2><div class="card s">Ocena ostalih: 5★ = 125 %, 4★ = 110 %, 3★ = 95 %, 1★ = 65 % osnovnih XP. Zamuda −${Math.round(LATE * 100)} %. Neopravljeno 24 h po roku: kazen −${Math.round(MISSED * 100)} % XP opravila. Prevzem tujega opravila +20 %. Osebne nagrade porabijo tvoje XP, nivo pa ostane.</div>
     ${me === ADMIN ? `<button class="sec" data-act="tab" data-v="nastavitve" style="width:100%;margin-top:12px">⚙️ Nastavitve opravil in točk</button>` : ''}
     <button class="ghost" data-act="logout" style="width:100%;margin-top:12px">Zamenjaj osebo (${esc(me)})</button>
-    <p class="s" style="text-align:center">v6 · ${REMOTE ? (Store.lastError ? '⚠️ Napaka baze: ' + esc(Store.lastError) : '☁️ Povezano s skupno bazo') : '📱 Lokalni način (podatki samo na tem telefonu)'}</p>`;
+    <p class="s" style="text-align:center">v7 · ${REMOTE ? (Store.lastError ? '⚠️ Napaka baze: ' + esc(Store.lastError) : '☁️ Povezano s skupno bazo') : '📱 Lokalni način (podatki samo na tem telefonu)'}</p>`;
 }
 
 // ---------- Dialogi ----------
@@ -514,10 +560,38 @@ const actions = {
       <p class="s">Ostali bodo ocenili tvoje delo.</p>`, async (f) => {
       const photo = await compress(f.photo.files[0]);
       await Store.put(id, 'done', { by: me, at: Date.now(), note: f.note.value.trim(), photo });
+      // po trgovini odkljukaj vse s seznama
+      if (t.project && t.project.data.shopRun) for (const i of Store.list('shop').filter((x) => !x.data.bought)) await Store.put(i.id, 'shop', { ...i.data, bought: true, boughtBy: me, boughtAt: Date.now() });
       toast('Bravo! +' + t.def.xp + ' XP (čaka na oceno)');
     });
   },
   pweek: (v) => { planWeek = +v; render(); },
+  lweek: (v) => { lunchWeek = +v; render(); },
+  eat: async (v) => { const [d, e] = v.split(':'); const k = 'ls:' + d + ':' + me; const cur = lunchState(+d, me), val = e === '1';
+    if (cur === val) await Store.del(k); else await Store.put(k, 'lunch', { day: +d, who: me, eat: val, at: Date.now() }); },
+  lunchAll: async (w) => { const today = dayIdx(new Date());
+    for (let d = +w * 7; d < +w * 7 + 7; d++) if (d >= today && lunchState(d, me) == null) await Store.put('ls:' + d + ':' + me, 'lunch', { day: d, who: me, eat: true, at: Date.now() });
+    toast('Prijavljen/a na kosilo ✔'); },
+  cook: (d) => actions.menu(d, null, me),
+  menu: (d, el, cook) => {
+    const m = lunchMenu(+d), dt = fromDayIdx(+d);
+    dialog(`<h3>🍲 Kosilo ${DNI[dt.getDay()]} ${dt.getDate()}. ${dt.getMonth() + 1}.</h3>
+      <label>Kdo kuha</label><select name="cook"><option value="">še ni znano</option>${MEMBERS.map((x) => `<option ${(cook || m.cook) === x.name ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
+      <label>Kaj bo za kosilo (neobvezno)</label><input name="menu" value="${esc(m.menu || '')}" placeholder="npr. golaž s polento">`, async (f) => {
+      await Store.put('lm:' + d, 'lunchmenu', { day: +d, cook: f.cook.value || null, menu: f.menu.value.trim(), by: me, at: Date.now() });
+    });
+  },
+  shoprun: () => {
+    if (shopRuns().length) return toast('V trgovino že nekdo gre');
+    const n = Store.list('shop').filter((i) => !i.data.bought).length;
+    dialog(`<h3>🏃 Nekdo naj gre v trgovino</h3><p class="s">Vsem se prikaže opravilo "Pojdi v trgovino"${n ? ` s seznamom (${n})` : ''}. Kdor gre, dobi točke.</p>
+      <label>Sporočilo (neobvezno)</label><input name="desc" placeholder="npr. rabim za kosilo do 12h">
+      <label>XP</label><input name="xp" type="number" value="40" min="10" step="10">`, async (f) => {
+      const today = new Date(Date.now() + (new Date().getHours() >= 18 ? DAY : 0)), due = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+      await Store.put(uid(), 'project', { title: 'Pojdi v trgovino', cat: 'Trgovina', shopRun: true, desc: f.desc.value.trim(), xp: +f.xp.value || 40, due, owner: null, createdBy: me, at: Date.now() });
+      toast('Vsi vidijo, da je treba v trgovino 🛒');
+    });
+  },
   addChore: (kind) => { readDraft(); draft[kind].push(kind === 'daily' ? { id: uid(), name: 'Novo opravilo', ico: '⭐', xp: 50, due: '20:00' } : { id: uid(), name: 'Novo opravilo', ico: '⭐', xp: 60 }); render(); },
   toggleChore: (v) => { readDraft(); const [k, i] = v.split(':'); const c = draft[k][+i]; c.off = !c.off; render(); },
   cancelSettings: () => { draft = null; tab = 'nagrade'; render(); },
